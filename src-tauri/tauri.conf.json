@@ -14,8 +14,10 @@
       {
         "label": "main",
         "title": "DeskMate",
-        "width": 800,
-        "height": 600
+        "width": 440,
+        "height": 520,
+        "minWidth": 360,
+        "minHeight": 420
       }
     ],
     "security": {
