@@ -51,3 +51,12 @@ Each rule has a unit test in `crates/deskmate-core/src/scheduler.rs`.
 
 **Settings changes** apply to the running phase: shortening the sitting time can make
 the stand-up reminder due immediately.
+- Turning posture reminders on while running eyes-only asks for sitting or standing.
+- An open or snoozed reminder that no longer fits is cleared and hidden: posture turned
+  off while it includes a posture change; eyes turned off, or the eye break mode
+  changed, while it includes an eye break. Anything still due fires again on the next
+  tick. It is also cleared when the change means asking for the posture again.
+- Other changes (e.g. snooze length) leave an open reminder as it is.
+
+**Status** for the UI and tray says which stage an open reminder is in (notification,
+break screen, snoozed) and, while snoozed, how long until it comes back.

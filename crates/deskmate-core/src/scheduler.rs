@@ -46,6 +46,18 @@ pub enum StartError {
     AlreadyStarted,
 }
 
+/// Where the open reminder is, so the UI can say what is on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PendingStage {
+    /// Shown as a notification.
+    Notified,
+    /// Shown as the fullscreen break overlay.
+    Overlay,
+    /// Hidden until the snooze time is over.
+    Snoozed,
+}
+
 /// Snapshot for the UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Status {
@@ -54,6 +66,10 @@ pub struct Status {
     pub next_posture_change_secs: Option<u64>,
     pub next_eye_break_secs: Option<u64>,
     pub pending: Option<Reminder>,
+    /// Stage of the open reminder; `Some` exactly when `pending` is.
+    pub pending_stage: Option<PendingStage>,
+    /// Time until a snoozed reminder comes back; `Some` only while snoozed.
+    pub snooze_remaining_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -184,15 +200,31 @@ impl Scheduler {
 
     /// Replace settings. Running timers keep their start times, so a shorter
     /// interval can make a reminder due immediately.
-    pub fn update_settings(&mut self, settings: Settings) -> Result<(), Vec<String>> {
+    ///
+    /// An open reminder that no longer fits the new settings is cleared (and hidden),
+    /// as it is when the change means asking for the posture again. Anything still
+    /// due fires again on the next tick.
+    pub fn update_settings(&mut self, settings: Settings) -> Result<Vec<Action>, Vec<String>> {
         settings.validate()?;
+        let old_eye_mode = self.settings.eyes.mode;
         self.settings = settings;
+        let mut stale = false;
         if !self.settings.posture.enabled {
             self.posture = None;
         } else if self.posture.is_none() && self.run != Run::Stopped {
             self.run = Run::AwaitingPosture;
+            stale = true;
         }
-        Ok(())
+        if let Some(p) = self.pending {
+            let eyes = &self.settings.eyes;
+            if p.reminder.change_to.is_some() && !self.settings.posture.enabled {
+                stale = true;
+            }
+            if p.reminder.eye_break && (!eyes.enabled || eyes.mode != old_eye_mode) {
+                stale = true;
+            }
+        }
+        Ok(if stale { self.clear_pending() } else { vec![] })
     }
 
     pub fn tick(&mut self, now: Duration) -> Vec<Action> {
@@ -265,6 +297,15 @@ impl Scheduler {
             next_posture_change_secs: remaining(self.posture_due()),
             next_eye_break_secs: remaining(self.eye_due()),
             pending: self.pending.map(|p| p.reminder),
+            pending_stage: self.pending.map(|p| match p.stage {
+                Stage::Notified { .. } => PendingStage::Notified,
+                Stage::Overlay { .. } => PendingStage::Overlay,
+                Stage::Snoozed { .. } => PendingStage::Snoozed,
+            }),
+            snooze_remaining_secs: match self.pending.map(|p| p.stage) {
+                Some(Stage::Snoozed { until }) => Some(until.saturating_sub(at).as_secs()),
+                _ => None,
+            },
         }
     }
 
@@ -759,7 +800,133 @@ mod tests {
     #[test]
     fn enabling_posture_while_running_asks_for_posture() {
         let mut sch = started(Settings::preset(Preset::EyesOnly), None);
-        sch.update_settings(Settings::default()).unwrap();
+        assert!(sch.update_settings(Settings::default()).unwrap().is_empty());
         assert_eq!(sch.status(m(1)).state, State::AwaitingPosture);
+    }
+
+    #[test]
+    fn enabling_posture_with_eye_reminder_open_clears_it() {
+        let mut sch = started(Settings::preset(Preset::EyesOnly), None);
+        sch.tick(m(20));
+        assert_eq!(
+            sch.update_settings(Settings::default()).unwrap(),
+            vec![Action::Hide]
+        );
+        let st = sch.status(m(20));
+        assert_eq!(st.state, State::AwaitingPosture);
+        assert_eq!(st.pending, None);
+        assert_eq!(st.pending_stage, None);
+    }
+
+    #[test]
+    fn disabling_posture_clears_open_posture_reminder() {
+        let mut sch = started(Settings::default(), Some(Sitting));
+        sch.tick(m(20));
+        sch.respond(m(20), Response::Done);
+        sch.tick(m(40));
+        sch.respond(m(40), Response::Done);
+        assert_eq!(sch.tick(m(60)), vec![Action::Notify(STAND_UP_EYES)]);
+        assert_eq!(
+            sch.update_settings(Settings::preset(Preset::EyesOnly))
+                .unwrap(),
+            vec![Action::Hide]
+        );
+        let st = sch.status(m(60));
+        assert_eq!(st.pending, None);
+        assert_eq!(st.posture, None);
+        assert_eq!(st.state, State::Running);
+        // The eye break is still due and fires again on its own.
+        assert_eq!(sch.tick(m(60) + s(1)), vec![Action::Notify(EYES)]);
+    }
+
+    #[test]
+    fn disabling_eyes_clears_open_eye_reminder() {
+        let mut sch = started(Settings::default(), Some(Sitting));
+        assert_eq!(sch.tick(m(20)), vec![Action::Notify(EYES)]);
+        assert_eq!(
+            sch.update_settings(posture_only()).unwrap(),
+            vec![Action::Hide]
+        );
+        assert_eq!(sch.status(m(20)).pending, None);
+        assert!(run(&mut sch, m(20), m(60) - s(1)).is_empty());
+        assert_eq!(sch.tick(m(60)), vec![Action::Notify(STAND_UP)]);
+    }
+
+    #[test]
+    fn changing_eye_mode_clears_open_eye_reminder() {
+        let mut sch = started(Settings::default(), Some(Sitting));
+        assert_eq!(sch.tick(m(20)), vec![Action::Notify(EYES)]);
+        assert_eq!(
+            sch.update_settings(Settings::preset(Preset::SitStand))
+                .unwrap(),
+            vec![Action::Hide]
+        );
+        assert_eq!(sch.status(m(20)).pending, None);
+        // Folded mode: no eye timer, so nothing until the stand-up reminder.
+        assert!(run(&mut sch, m(20), m(60) - s(1)).is_empty());
+        assert_eq!(sch.tick(m(60)), vec![Action::Notify(STAND_UP_EYES)]);
+    }
+
+    #[test]
+    fn unrelated_settings_change_keeps_open_reminder() {
+        let mut sch = started(Settings::default(), Some(Sitting));
+        sch.tick(m(20));
+        let mut st = Settings::default();
+        st.reminders.snooze_minutes = 10;
+        assert!(sch.update_settings(st).unwrap().is_empty());
+        assert_eq!(sch.status(m(20)).pending, Some(EYES));
+    }
+
+    #[test]
+    fn posture_reminder_survives_eye_change_when_it_has_no_eye_break() {
+        let mut sch = started(posture_only(), Some(Sitting));
+        sch.tick(m(60));
+        let mut st = posture_only();
+        st.eyes.mode = EyeBreakMode::WithPostureChange;
+        assert!(sch.update_settings(st).unwrap().is_empty());
+        assert_eq!(sch.status(m(60)).pending, Some(STAND_UP));
+    }
+
+    // ---- status for the UI ----
+
+    #[test]
+    fn status_reports_pending_stage() {
+        let mut sch = started(posture_only(), Some(Sitting));
+        let st = sch.status(m(1));
+        assert_eq!(st.pending_stage, None);
+        assert_eq!(st.snooze_remaining_secs, None);
+        sch.tick(m(60));
+        let st = sch.status(m(60));
+        assert_eq!(st.pending_stage, Some(PendingStage::Notified));
+        assert_eq!(st.snooze_remaining_secs, None);
+        sch.tick(m(62));
+        assert_eq!(sch.status(m(62)).pending_stage, Some(PendingStage::Overlay));
+    }
+
+    #[test]
+    fn status_reports_snooze_countdown() {
+        let mut sch = started(posture_only(), Some(Sitting));
+        sch.tick(m(60));
+        sch.respond(m(60), Response::Snooze);
+        let st = sch.status(m(61));
+        assert_eq!(st.pending, Some(STAND_UP));
+        assert_eq!(st.pending_stage, Some(PendingStage::Snoozed));
+        assert_eq!(st.snooze_remaining_secs, Some(4 * 60));
+        // Back as a notification when the snooze ends.
+        sch.tick(m(65));
+        let st = sch.status(m(65));
+        assert_eq!(st.pending_stage, Some(PendingStage::Notified));
+        assert_eq!(st.snooze_remaining_secs, None);
+    }
+
+    #[test]
+    fn snooze_countdown_keeps_running_while_away() {
+        let mut sch = started(posture_only(), Some(Sitting));
+        sch.tick(m(60));
+        sch.respond(m(60), Response::Snooze);
+        sch.away_started(m(61));
+        let st = sch.status(m(62));
+        assert_eq!(st.state, State::Away);
+        assert_eq!(st.snooze_remaining_secs, Some(3 * 60));
     }
 }
