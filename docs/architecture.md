@@ -6,7 +6,7 @@
 |---|---|---|
 | Core | `crates/deskmate-core` | Scheduling rules only. No clock, no OS, no UI. |
 | Shell | `src-tauri` | Tray, notifications, overlay, idle/lock, settings file. Feeds the core and executes its actions. |
-| UI | `src/` | Status and settings screens. Talks to the shell over Tauri IPC. |
+| UI | `src/` | Status, settings and about screens, break screen. Talks to the shell over Tauri IPC. |
 
 The core never reads the clock: every call takes `now` (monotonic time since app start)
 and returns `Action`s (`Notify`, `ShowOverlay`, `Hide`). The shell ticks it about once a
@@ -38,8 +38,25 @@ Each rule has a unit test in `crates/deskmate-core/src/scheduler.rs`.
 - Escalating (default): notification, then fullscreen overlay on all monitors if not
   answered within 2 min. Closing the notification does not stop escalation.
 - Overlay: fullscreen straight away.
-- An eye-only overlay counts down and completes by itself. An overlay that includes a
-  posture change waits for an answer.
+- Every overlay waits for an answer. An eye-only overlay shows a countdown with only
+  Skip available; Done appears when the countdown ends.
+
+**Break screen**
+- Shows the reminder, the eye instruction when it includes an eye break, and one short
+  tip: eye tips for an eye-only break, sit-down or stand-up tips for a posture change.
+  Tips live in `src/lib/tips.ts` and stay within `docs/health-evidence.md`.
+- The shell gives every overlay window opened together the same tip seed, so all
+  monitors show the same tip, and a new break usually shows a different one.
+
+**Sound** (off by default)
+- Played once when a reminder is first shown, not when it is updated in place. A
+  reminder that comes back after snooze or pause is shown again, so it plays again.
+- Notifications carry the freedesktop `sound-name` hint (`message-new-instant`); the
+  notification server plays it from the user's sound theme. No audio library needed.
+- With the overlay style there is no notification, so the break screen plays a bundled
+  chime (`static/sounds/chime.wav`, made by `scripts/make-chime.py`), from `overlay-0`
+  only so it is heard once, not once per monitor.
+- Escalating style: the notification plays it; the break screen that follows does not.
 
 **Pause** (tray): timers freeze; an open reminder is hidden and comes back after resume.
 
@@ -60,3 +77,9 @@ the stand-up reminder due immediately.
 
 **Status** for the UI and tray says which stage an open reminder is in (notification,
 break screen, snoozed) and, while snoozed, how long until it comes back.
+
+## Permissions
+
+- `capabilities/default.json` (main window and overlays): `core:default` only.
+- `capabilities/main.json` (main window only): the opener plugin may open exactly
+  `https://github.com/Lorakszak/DeskMate`, for the About tab's link. Nothing else.
