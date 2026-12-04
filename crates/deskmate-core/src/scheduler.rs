@@ -385,12 +385,8 @@ impl Scheduler {
                 return vec![Action::ShowOverlay(pending.reminder)];
             }
             Stage::Notified { .. } if grew => actions.push(Action::Notify(pending.reminder)),
-            Stage::Overlay { at }
-                if pending.reminder.is_eye_only() && now >= at + self.settings.eye_break() =>
-            {
-                // Eye-only overlay counts down and completes by itself.
-                return self.respond(now, Response::Done);
-            }
+            // Every overlay, including an eye-only one with its countdown, waits for
+            // the user to answer.
             Stage::Overlay { .. } if grew => actions.push(Action::ShowOverlay(pending.reminder)),
             _ => {}
         }
@@ -617,16 +613,18 @@ mod tests {
     }
 
     #[test]
-    fn eye_only_overlay_completes_after_countdown() {
+    fn eye_only_overlay_waits_for_confirmation() {
         let mut st = Settings::preset(Preset::EyesOnly);
         st.reminders.style = ReminderStyle::Overlay;
         let mut sch = started(st, None);
         assert_eq!(sch.tick(m(20)), vec![Action::ShowOverlay(EYES)]);
-        assert!(run(&mut sch, m(20) + s(1), m(20) + s(19)).is_empty());
-        assert_eq!(sch.tick(m(20) + s(20)), vec![Action::Hide]);
-        // Next eye break 20 minutes after the break ended.
-        assert!(run(&mut sch, m(20) + s(21), m(40) + s(19)).is_empty());
-        assert_eq!(sch.tick(m(40) + s(20)), vec![Action::ShowOverlay(EYES)]);
+        // The countdown ending does not close it.
+        assert!(run(&mut sch, m(20) + s(1), m(25)).is_empty());
+        assert_eq!(sch.status(m(25)).pending, Some(EYES));
+        assert_eq!(sch.respond(m(25), Response::Done), vec![Action::Hide]);
+        // Next eye break 20 minutes after Done.
+        assert!(run(&mut sch, m(25) + s(1), m(45) - s(1)).is_empty());
+        assert_eq!(sch.tick(m(45)), vec![Action::ShowOverlay(EYES)]);
     }
 
     // ---- eye breaks and merging ----
