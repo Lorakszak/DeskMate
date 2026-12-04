@@ -1,0 +1,9 @@
+[package]
+name = "deskmate-core"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "DeskMate scheduling logic: pure, no OS or UI dependencies"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
