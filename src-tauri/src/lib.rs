@@ -13,7 +13,12 @@ use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // GTK uses the program name as the Wayland app id, and KWin finds the window's
+    // icon through the desktop entry with that exact name. The package installs
+    // `DeskMate.desktop`, so the id must be "DeskMate" (the binary is `deskmate`).
+    gtk::glib::set_prgname(Some("DeskMate"));
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle();
             let settings = settings_store::load(handle);

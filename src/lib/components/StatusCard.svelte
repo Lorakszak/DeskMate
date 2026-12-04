@@ -2,9 +2,9 @@
      a reminder, pause/resume, stop. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import * as api from "$lib/api";
-  import { mmss, postureLabel, reminderKind, reminderTitle } from "$lib/format";
-  import type { Posture, Response, Settings, Status } from "$lib/types";
+  import * as api from "#lib/api.ts";
+  import { mmss, postureLabel, reminderKind, reminderTitle } from "#lib/format.ts";
+  import type { Posture, Response, Settings, Status } from "#lib/types.ts";
 
   /** Current settings, owned by the page so a save shows here straight away. */
   let { settings }: { settings: Settings | null } = $props();

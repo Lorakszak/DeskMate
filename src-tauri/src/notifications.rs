@@ -7,6 +7,10 @@
 //! own close produces is ignored instead of being read as a dismissal. When the core
 //! re-notifies, the live notification is replaced in place (same id) and its existing
 //! waiter keeps listening; a second waiter on the same id would get the same click.
+//!
+//! Sound: with the setting on, a newly shown notification carries the `sound-name`
+//! hint, so the notification server plays it and no audio code or library is needed
+//! here. In-place replacements carry no hint and stay silent.
 
 use std::sync::Mutex;
 use std::thread;
@@ -27,6 +31,9 @@ struct Tracker {
     generation: u64,
     live: Option<Live>,
 }
+
+/// freedesktop sound theme name for reminder notifications.
+const SOUND_NAME: &str = "message-new-instant";
 
 static TRACKER: Mutex<Tracker> = Mutex::new(Tracker {
     generation: 0,
@@ -60,12 +67,12 @@ fn text(reminder: Reminder, break_seconds: u32) -> (String, String) {
 
 /// Shows the reminder notification, or replaces the live one in place.
 pub fn show(app: &AppHandle, reminder: Reminder) {
-    let break_seconds = app
-        .state::<AppState>()
-        .scheduler()
-        .settings()
-        .eyes
-        .break_seconds;
+    let (break_seconds, sound) = {
+        let state = app.state::<AppState>();
+        let scheduler = state.scheduler();
+        let settings = scheduler.settings();
+        (settings.eyes.break_seconds, settings.reminders.sound)
+    };
     let (summary, body) = text(reminder, break_seconds);
 
     let mut tracker = tracker();
@@ -79,8 +86,17 @@ pub fn show(app: &AppHandle, reminder: Reminder) {
         .action("skip", "Skip")
         // Never expire: an expiry would arrive as a close and count as a dismissal.
         .timeout(Timeout::Never);
-    if let Some(live) = tracker.live {
-        notification.id(live.id);
+    match tracker.live {
+        Some(live) => {
+            notification.id(live.id);
+        }
+        // Only a newly shown reminder plays the sound, not an update in place.
+        // A themed sound name, played by the notification server (Plasma plays
+        // it through libcanberra and honours its own "mute notification sounds").
+        None if sound => {
+            notification.sound_name(SOUND_NAME);
+        }
+        None => {}
     }
     let handle = match notification.show() {
         Ok(handle) => handle,

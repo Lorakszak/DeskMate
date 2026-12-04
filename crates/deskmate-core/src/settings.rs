@@ -1,6 +1,7 @@
 //! User settings: posture cycle (sit/stand durations), eye break interval and length,
 //! eye break mode (separate timer or folded into posture changes), reminder style
-//! (notification, escalating, overlay), snooze length. Presets and defaults live here.
+//! (notification, escalating, overlay), snooze length, reminder sound. Presets and
+//! defaults live here.
 //!
 //! Every field has a default, so a partial settings file still loads.
 
@@ -83,6 +84,8 @@ pub struct ReminderSettings {
     pub snooze_minutes: u32,
     /// Reminders due within this window of each other are shown as one.
     pub merge_window_seconds: u32,
+    /// Play a sound when a reminder is first shown. Off by default.
+    pub sound: bool,
 }
 
 impl Default for ReminderSettings {
@@ -92,6 +95,7 @@ impl Default for ReminderSettings {
             escalate_after_seconds: 120,
             snooze_minutes: 5,
             merge_window_seconds: 120,
+            sound: false,
         }
     }
 }
@@ -231,6 +235,7 @@ mod tests {
         assert_eq!(s.reminders.style, ReminderStyle::Escalating);
         assert_eq!(s.reminders.escalate_after_seconds, 120);
         assert_eq!(s.away.break_after_minutes, 5);
+        assert!(!s.reminders.sound);
         assert!(s.validate().is_ok());
     }
 
@@ -281,5 +286,17 @@ mod tests {
         assert!(s.posture.enabled);
         assert_eq!(s.eyes.mode, EyeBreakMode::WithPostureChange);
         assert_eq!(s.reminders, ReminderSettings::default());
+    }
+
+    #[test]
+    fn file_without_sound_loads_with_sound_off() {
+        // A reminders section written before the sound option existed.
+        let s: Settings = serde_json::from_str(
+            r#"{"reminders":{"style":"overlay","escalate_after_seconds":60,"snooze_minutes":10,"merge_window_seconds":30}}"#,
+        )
+        .unwrap();
+        assert_eq!(s.reminders.style, ReminderStyle::Overlay);
+        assert_eq!(s.reminders.snooze_minutes, 10);
+        assert!(!s.reminders.sound);
     }
 }

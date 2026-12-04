@@ -1,15 +1,17 @@
-<!-- Main window: two views, Status (what is happening now) and Settings. -->
+<!-- Main window: three views, Status (what is happening now), Settings and About. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import * as api from "$lib/api";
-  import StatusCard from "$lib/components/StatusCard.svelte";
-  import SettingsForm from "$lib/components/SettingsForm.svelte";
-  import type { Settings } from "$lib/types";
+  import * as api from "#lib/api.ts";
+  import StatusCard from "#lib/components/StatusCard.svelte";
+  import SettingsForm from "#lib/components/SettingsForm.svelte";
+  import About from "#lib/components/About.svelte";
+  import type { Settings } from "#lib/types.ts";
 
-  type Tab = "status" | "settings";
+  type Tab = "status" | "settings" | "about";
   const tabs: { id: Tab; label: string }[] = [
     { id: "status", label: "Status" },
     { id: "settings", label: "Settings" },
+    { id: "about", label: "About" },
   ];
 
   let tab = $state<Tab>("status");
@@ -37,12 +39,15 @@
       </button>
     {/each}
   </nav>
-  <!-- Both views stay mounted so unsaved edits survive switching tabs. -->
+  <!-- Views stay mounted so unsaved edits survive switching tabs. -->
   <div hidden={tab !== "status"}>
     <StatusCard {settings} />
   </div>
   <div hidden={tab !== "settings"}>
     <SettingsForm onsaved={(s) => (settings = s)} />
+  </div>
+  <div hidden={tab !== "about"}>
+    <About />
   </div>
 </main>
 

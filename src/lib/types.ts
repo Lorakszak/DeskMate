@@ -56,6 +56,8 @@ export interface Settings {
     escalate_after_seconds: number;
     snooze_minutes: number;
     merge_window_seconds: number;
+    /** Play a sound when a reminder is first shown. */
+    sound: boolean;
   };
   away: {
     break_after_minutes: number;

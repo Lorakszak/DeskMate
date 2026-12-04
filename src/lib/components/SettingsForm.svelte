@@ -2,8 +2,8 @@
      apply only on Save; the core validates them and its errors are listed here. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import * as api from "$lib/api";
-  import type { Preset, Settings } from "$lib/types";
+  import * as api from "#lib/api.ts";
+  import type { Preset, Settings } from "#lib/types.ts";
 
   /** Called with the settings now in effect after a successful save. */
   let { onsaved }: { onsaved: (settings: Settings) => void } = $props();
@@ -27,8 +27,33 @@
     { id: "eyes_only", label: "Eyes only" },
   ];
 
+  // Preset values from the core, to name the settings in use.
+  let presetValues = $state<Partial<Record<Preset, Settings>>>({});
+
+  /** Same plan, ignoring the sound preference (presets never set it). */
+  function samePlan(a: Settings, b: Settings): boolean {
+    const strip = (s: Settings) => ({ ...s, reminders: { ...s.reminders, sound: false } });
+    return JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+  }
+
+  const inUse = $derived.by(() => {
+    if (saved === null) return null;
+    const current = saved;
+    const match = presets.find((p) => {
+      const value = presetValues[p.id];
+      return value !== undefined && samePlan(current, value);
+    });
+    return match ? `${match.label} preset` : "Custom settings";
+  });
+
   onMount(() => {
     load();
+    for (const p of presets) {
+      api.getPreset(p.id).then(
+        (value) => (presetValues[p.id] = value),
+        () => {},
+      );
+    }
     api.getSettingsPath().then(
       (p) => (path = p),
       () => (path = null),
@@ -50,7 +75,10 @@
   async function applyPreset(preset: Preset) {
     errors = [];
     try {
-      form = await api.getPreset(preset);
+      const next = await api.getPreset(preset);
+      // A preset sets the reminder plan; keep the user's sound preference.
+      if (form) next.reminders.sound = form.reminders.sound;
+      form = next;
     } catch (e) {
       errors = toErrors(e);
     }
@@ -104,12 +132,21 @@
   {#if form === null}
     <p class="muted">Loading...</p>
   {:else}
+    {#if inUse}
+      <p class="in-use">In use: <strong>{inUse}</strong></p>
+      <p class="muted hint">
+        DeskMate always runs with these settings and loads them on start. Changes below
+        apply when you press Save and apply.
+      </p>
+    {/if}
+
     <div class="presets">
-      <span class="muted">Presets</span>
+      <span class="muted">Start from a preset</span>
       {#each presets as p (p.id)}
         <button type="button" onclick={() => applyPreset(p.id)}>{p.label}</button>
       {/each}
     </div>
+    <p class="muted hint">A preset only fills in the form. Nothing changes until you save.</p>
 
     <fieldset>
       <legend>Sitting and standing</legend>
@@ -206,6 +243,10 @@
         <input type="number" min="1" max="120" bind:value={form.reminders.snooze_minutes} />
         <span>minutes</span>
       </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={form.reminders.sound} />
+        Play a sound with reminders
+      </label>
     </fieldset>
 
     <fieldset>
@@ -240,12 +281,12 @@
     {/if}
 
     <div class="footer">
-      <button class="primary" onclick={save} disabled={!dirty || saving}>Save</button>
-      <button onclick={load} disabled={!dirty || saving}>Revert</button>
+      <button class="primary" onclick={save} disabled={!dirty || saving}>Save and apply</button>
+      <button onclick={load} disabled={!dirty || saving}>Discard changes</button>
       {#if dirty}
         <span class="muted">Unsaved changes</span>
       {:else if justSaved}
-        <span class="ok">Saved</span>
+        <span class="ok">Saved and applied</span>
       {/if}
     </div>
   {/if}
@@ -265,12 +306,19 @@
   .muted {
     color: var(--muted);
   }
+  .in-use {
+    margin: 0 0 0.25rem;
+  }
+  .hint {
+    font-size: 0.85rem;
+    margin: 0 0 1rem;
+  }
   .presets {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    margin-bottom: 1rem;
+    margin-bottom: 0.25rem;
   }
   fieldset {
     border: none;

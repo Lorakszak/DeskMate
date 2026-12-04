@@ -4,8 +4,11 @@
 //! Windows are labelled `overlay-{i}` and load the `/overlay` route. The page reads the
 //! reminder from the core's status (fetched on mount, then `status` events), so an
 //! overlay that is already open picks up a changed reminder without being recreated.
+//! Windows opened together get the same tip seed (an initialization script), so every
+//! monitor shows the same tip; `overlay-0` alone plays the optional sound.
 
 use std::sync::mpsc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use gtk::prelude::*;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -37,6 +40,8 @@ pub fn show(app: &AppHandle) {
         }
     }
 
+    // Same tip seed for every window opened now, so all monitors show the same tip.
+    let tip_script = format!("window.__DESKMATE_TIP_SEED__ = {};", tip_seed());
     let mut created: Vec<(i32, WebviewWindow)> = Vec::new();
     for i in 0..monitors {
         let label = format!("{LABEL_PREFIX}{i}");
@@ -48,6 +53,7 @@ pub fn show(app: &AppHandle) {
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true)
+            .initialization_script(&tip_script)
             .build();
         match built {
             Ok(window) => created.push((i, window)),
@@ -84,6 +90,14 @@ pub fn close(app: &AppHandle) {
             eprintln!("deskmate: failed to close {label}: {e}");
         }
     }
+}
+
+/// Varies from break to break; the page picks its tip with it.
+fn tip_seed() -> u32 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() ^ d.as_secs() as u32)
+        .unwrap_or(0)
 }
 
 /// Number of monitors as GDK numbers them, which is what fullscreen_on_monitor takes.
