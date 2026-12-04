@@ -1,13 +1,49 @@
-<!-- Main window: current status (posture, time to next reminder) and settings. -->
+<!-- Main window: two views, Status (what is happening now) and Settings. -->
 <script lang="ts">
+  import { onMount } from "svelte";
+  import * as api from "$lib/api";
   import StatusCard from "$lib/components/StatusCard.svelte";
   import SettingsForm from "$lib/components/SettingsForm.svelte";
+  import type { Settings } from "$lib/types";
+
+  type Tab = "status" | "settings";
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "status", label: "Status" },
+    { id: "settings", label: "Settings" },
+  ];
+
+  let tab = $state<Tab>("status");
+  // Settings in effect; updated on save so the status view follows immediately.
+  let settings = $state<Settings | null>(null);
+
+  onMount(() => {
+    api.getSettings().then(
+      (s) => (settings = s),
+      (e) => console.error("deskmate: cannot load settings", e),
+    );
+  });
 </script>
 
 <main>
   <h1>DeskMate</h1>
-  <StatusCard />
-  <SettingsForm />
+  <nav class="tabs">
+    {#each tabs as t (t.id)}
+      <button
+        class:active={tab === t.id}
+        aria-current={tab === t.id ? "page" : undefined}
+        onclick={() => (tab = t.id)}
+      >
+        {t.label}
+      </button>
+    {/each}
+  </nav>
+  <!-- Both views stay mounted so unsaved edits survive switching tabs. -->
+  <div hidden={tab !== "status"}>
+    <StatusCard {settings} />
+  </div>
+  <div hidden={tab !== "settings"}>
+    <SettingsForm onsaved={(s) => (settings = s)} />
+  </div>
 </main>
 
 <style>
@@ -20,6 +56,7 @@
     --accent: #2f6fdf;
     --accent-text: #ffffff;
     --error: #b3261e;
+    --ok: #1e7b34;
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
@@ -32,6 +69,7 @@
       --accent: #5b8ff0;
       --accent-text: #0d1117;
       --error: #f2867e;
+      --ok: #6fcf8a;
     }
   }
   :global(body) {
@@ -67,5 +105,23 @@
   h1 {
     font-size: 1.4rem;
     margin: 0 0 1rem;
+  }
+  .tabs {
+    display: flex;
+    gap: 0.25rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .tabs button {
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+  }
+  .tabs button.active {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+    font-weight: 600;
   }
 </style>

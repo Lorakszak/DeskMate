@@ -1,23 +1,32 @@
-<!-- Shows current posture, time until the next reminder, and pause/resume. -->
+<!-- Says in one line what is happening now, with the actions that fit: start, answer
+     a reminder, pause/resume, stop. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import * as api from "$lib/api";
-  import { mmss, postureLabel, reminderTitle } from "$lib/format";
+  import { mmss, postureLabel, reminderKind, reminderTitle } from "$lib/format";
   import type { Posture, Response, Settings, Status } from "$lib/types";
 
+  /** Current settings, owned by the page so a save shows here straight away. */
+  let { settings }: { settings: Settings | null } = $props();
+
   let status = $state<Status | null>(null);
-  let settings = $state<Settings | null>(null);
   let error = $state<string | null>(null);
 
   const postureEnabled = $derived(settings?.posture.enabled ?? true);
   const counting = $derived(
     status !== null && ["running", "paused", "away"].includes(status.state),
   );
+  // A reminder the user can answer: open or snoozed, and not hidden by pause.
+  const pending = $derived(
+    status !== null && (status.state === "running" || status.state === "away")
+      ? status.pending
+      : null,
+  );
+  const stage = $derived(pending ? status?.pending_stage : null);
 
   onMount(() => {
     const unlisten = api.onStatus((s) => (status = s));
     api.getStatus().then((s) => (status = s), showError);
-    api.getSettings().then((s) => (settings = s), showError);
     return () => {
       unlisten.then((f) => f());
     };
@@ -44,10 +53,12 @@
   {#if status === null}
     <p class="muted">Loading...</p>
   {:else if status.state === "stopped" || status.state === "awaiting_posture"}
-    {#if status.state === "awaiting_posture"}
+    {#if status.state === "stopped"}
+      <p class="lead">Not running.</p>
+    {:else if postureEnabled}
       <p class="lead">Welcome back, are you sitting or standing?</p>
     {:else}
-      <p class="lead">Not running.</p>
+      <p class="lead">Welcome back.</p>
     {/if}
     <div class="actions">
       {#if postureEnabled}
@@ -58,36 +69,55 @@
       {/if}
     </div>
   {:else if counting}
-    <dl>
-      {#if status.posture}
-        <dt>Now</dt>
-        <dd>{postureLabel(status.posture)}</dd>
-      {/if}
-      {#if status.next_posture_change_secs !== null}
-        <dt>{status.posture === "sitting" ? "Stand up in" : "Sit down in"}</dt>
-        <dd class="time">{mmss(status.next_posture_change_secs)}</dd>
-      {/if}
-      {#if status.next_eye_break_secs !== null}
-        <dt>Eye break in</dt>
-        <dd class="time">{mmss(status.next_eye_break_secs)}</dd>
-      {/if}
-    </dl>
-
     {#if status.state === "paused"}
-      <p class="note">Paused.</p>
+      <p class="lead">Paused. Timers frozen.</p>
     {:else if status.state === "away"}
-      <p class="note">Away. Reminders wait until you are back.</p>
+      <p class="lead">You seem to be away. Reminders wait until you are back.</p>
+      {#if pending && stage === "snoozed"}
+        <p class="sub">
+          {reminderKind(pending)} snoozed, back in
+          <span class="time">{mmss(status.snooze_remaining_secs ?? 0)}</span>
+        </p>
+      {:else if pending}
+        <p class="sub">Still open: {reminderTitle(pending)}</p>
+      {/if}
+    {:else if pending && stage === "snoozed"}
+      <p class="lead">
+        {reminderKind(pending)} snoozed, back in
+        <span class="time">{mmss(status.snooze_remaining_secs ?? 0)}</span>
+      </p>
+    {:else if pending && stage === "overlay"}
+      <p class="lead">Break screen is showing</p>
+      <p class="sub">{reminderTitle(pending)}</p>
+    {:else if pending}
+      <p class="lead">{reminderTitle(pending)}</p>
+    {:else}
+      <p class="lead">{status.posture ? postureLabel(status.posture) : "Running"}</p>
     {/if}
 
-    {#if status.pending}
-      <div class="pending">
-        <p>{reminderTitle(status.pending)}</p>
-        <div class="actions">
-          <button class="primary" onclick={() => answer("done")}>Done</button>
+    {#if pending}
+      <div class="actions answer">
+        <button class="primary" onclick={() => answer("done")}>Done</button>
+        {#if stage !== "snoozed"}
           <button onclick={() => answer("snooze")}>Snooze</button>
-          <button onclick={() => answer("skip")}>Skip</button>
-        </div>
+        {/if}
+        <button onclick={() => answer("skip")}>Skip</button>
       </div>
+    {:else}
+      <dl>
+        {#if status.posture && status.state !== "running"}
+          <dt>Now</dt>
+          <dd>{postureLabel(status.posture)}</dd>
+        {/if}
+        {#if status.next_posture_change_secs !== null}
+          <dt>{status.posture === "sitting" ? "Stand up in" : "Sit down in"}</dt>
+          <dd class="time">{mmss(status.next_posture_change_secs)}</dd>
+        {/if}
+        {#if status.next_eye_break_secs !== null}
+          <dt>Eye break in</dt>
+          <dd class="time">{mmss(status.next_eye_break_secs)}</dd>
+        {/if}
+      </dl>
     {/if}
 
     <div class="actions">
@@ -117,9 +147,12 @@
   .lead {
     margin: 0 0 1rem;
     font-size: 1.05rem;
+    font-weight: 600;
   }
-  .muted,
-  .note {
+  .sub {
+    margin: -0.5rem 0 1rem;
+  }
+  .muted {
     color: var(--muted);
   }
   dl {
@@ -139,14 +172,10 @@
   .time {
     font-variant-numeric: tabular-nums;
   }
-  .pending {
-    border-top: 1px solid var(--border);
-    margin: 1rem 0;
-    padding-top: 1rem;
-  }
-  .pending p {
-    margin: 0 0 0.75rem;
-    font-weight: 600;
+  .answer {
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
   }
   .actions {
     display: flex;

@@ -107,6 +107,7 @@ fn run_executor(app: AppHandle, jobs: Receiver<Job>) {
             if last_status.as_ref().map(|s| s.state) != Some(job.status.state) {
                 tray::update_state(&app, job.status.state);
             }
+            tray::update_status(&app, &job.status);
             if let Err(e) = app.emit(STATUS_EVENT, &job.status) {
                 eprintln!("deskmate: failed to emit status: {e}");
             }

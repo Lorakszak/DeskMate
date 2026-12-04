@@ -42,6 +42,8 @@ pub fn run() {
             commands::respond,
             commands::get_settings,
             commands::save_settings,
+            commands::get_preset,
+            commands::get_settings_path,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DeskMate");

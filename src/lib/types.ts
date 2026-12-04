@@ -18,17 +18,26 @@ export type SchedulerState =
   | "paused"
   | "away";
 
+/** Where the open reminder is: a notification, the break screen, or snoozed. */
+export type PendingStage = "notified" | "overlay" | "snoozed";
+
 export interface Status {
   state: SchedulerState;
   posture: Posture | null;
   next_posture_change_secs: number | null;
   next_eye_break_secs: number | null;
   pending: Reminder | null;
+  /** Set exactly when `pending` is. */
+  pending_stage: PendingStage | null;
+  /** Time until a snoozed reminder comes back; set only while snoozed. */
+  snooze_remaining_secs: number | null;
 }
 
 export type EyeBreakMode = "separate" | "with_posture_change";
 
 export type ReminderStyle = "notification" | "escalating" | "overlay";
+
+export type Preset = "full" | "sit_stand" | "eyes_only";
 
 export interface Settings {
   posture: {

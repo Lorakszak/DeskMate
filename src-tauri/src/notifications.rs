@@ -37,16 +37,25 @@ fn tracker() -> std::sync::MutexGuard<'static, Tracker> {
     TRACKER.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Headline for a reminder, e.g. "Time to stand up and rest your eyes".
+pub fn title(reminder: Reminder) -> &'static str {
+    match (reminder.change_to, reminder.eye_break) {
+        (Some(Posture::Standing), false) => "Time to stand up",
+        (Some(Posture::Sitting), false) => "Time to sit down",
+        (Some(Posture::Standing), true) => "Time to stand up and rest your eyes",
+        (Some(Posture::Sitting), true) => "Time to sit down and rest your eyes",
+        (None, _) => "Rest your eyes",
+    }
+}
+
 /// Summary and body text for a reminder.
 fn text(reminder: Reminder, break_seconds: u32) -> (String, String) {
-    let eyes = format!("Look about 6 m away for {break_seconds} seconds and blink fully.");
-    match (reminder.change_to, reminder.eye_break) {
-        (Some(Posture::Standing), false) => ("Time to stand up".into(), String::new()),
-        (Some(Posture::Sitting), false) => ("Time to sit down".into(), String::new()),
-        (Some(Posture::Standing), true) => ("Time to stand up and rest your eyes".into(), eyes),
-        (Some(Posture::Sitting), true) => ("Time to sit down and rest your eyes".into(), eyes),
-        (None, _) => ("Rest your eyes".into(), eyes),
-    }
+    let body = if reminder.eye_break {
+        format!("Look about 6 m away for {break_seconds} seconds and blink fully.")
+    } else {
+        String::new()
+    };
+    (title(reminder).into(), body)
 }
 
 /// Shows the reminder notification, or replaces the live one in place.

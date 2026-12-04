@@ -1,7 +1,7 @@
 // Typed wrappers around Tauri invoke() and event listeners, so components never call IPC directly.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Posture, Response, Settings, Status } from "./types";
+import type { Posture, Preset, Response, Settings, Status } from "./types";
 
 export const getStatus = () => invoke<Status>("get_status");
 
@@ -17,9 +17,19 @@ export const respond = (response: Response) =>
 
 export const getSettings = () => invoke<Settings>("get_settings");
 
-/** Rejects with the list of validation or save errors. */
+/**
+ * Rejects with the list of validation or save errors, or with a single string if
+ * the settings could not be read at all (e.g. a number that is not a whole number).
+ */
 export const saveSettings = (settings: Settings) =>
   invoke<void>("save_settings", { settings });
+
+/** The settings a preset stands for. Nothing is applied or saved. */
+export const getPreset = (preset: Preset) =>
+  invoke<Settings>("get_preset", { preset });
+
+/** Full path of the settings file. */
+export const getSettingsPath = () => invoke<string>("get_settings_path");
 
 /** Calls `handler` with each status the backend emits. */
 export function onStatus(handler: (status: Status) => void): Promise<UnlistenFn> {

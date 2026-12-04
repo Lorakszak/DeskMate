@@ -25,4 +25,16 @@ export function reminderTitle(reminder: Reminder): string {
   return move ?? "Rest your eyes";
 }
 
+/** What a reminder is about, e.g. "Stand-up reminder". */
+export function reminderKind(reminder: Reminder): string {
+  const move =
+    reminder.change_to === "standing"
+      ? "Stand-up"
+      : reminder.change_to === "sitting"
+        ? "Sit-down"
+        : null;
+  if (move && reminder.eye_break) return `${move} and eye break reminder`;
+  return move ? `${move} reminder` : "Eye break reminder";
+}
+
 export const EYE_TIP = "Look about 6 m away and blink fully.";
