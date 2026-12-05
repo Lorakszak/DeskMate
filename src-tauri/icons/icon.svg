@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34b38f"/>
+      <stop offset="1" stop-color="#16654f"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="url(#bg)"/>
+  <!-- monitor -->
+  <rect x="330" y="214" width="364" height="236" rx="36" fill="#ffffff"/>
+  <rect x="372" y="256" width="280" height="152" rx="16" fill="#1d7a60"/>
+  <rect x="490" y="450" width="44" height="64" fill="#ffffff"/>
+  <!-- desk top -->
+  <rect x="196" y="508" width="632" height="72" rx="36" fill="#ffffff"/>
+  <!-- telescopic legs -->
+  <rect x="270" y="580" width="64" height="150" rx="10" fill="#ffffff"/>
+  <rect x="690" y="580" width="64" height="150" rx="10" fill="#ffffff"/>
+  <rect x="282" y="730" width="40" height="80" fill="#d7f3ea"/>
+  <rect x="702" y="730" width="40" height="80" fill="#d7f3ea"/>
+  <rect x="230" y="806" width="144" height="36" rx="18" fill="#ffffff"/>
+  <rect x="650" y="806" width="144" height="36" rx="18" fill="#ffffff"/>
+  <!-- up/down arrow between legs -->
+  <path d="M512 618 L566 684 L530 684 L530 754 L566 754 L512 820 L458 754 L494 754 L494 684 L458 684 Z" fill="#ffffff"/>
+</svg>
